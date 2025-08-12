@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f14" />
+  <title>Airsoft ROF + Shot Timer</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="dark">
+<header>
+  <div class="title">Airsoft ROF + Shot Timer</div>
+  <div class="spacer"></div>
+  <button id="helpBtn" aria-label="Help" title="Help">?</button>
+  <button id="themeToggle" aria-label="Toggle theme" title="Toggle theme">🌓</button>
+</header>
+
+<main>
+  <section class="status">
+    <div class="meters">
+      <div class="meter">
+        <label>Mic Level</label>
+        <div class="bar"><div id="micBar"></div></div>
+      </div>
+      <div class="meter">
+        <label>Noise Floor</label>
+        <div class="bar"><div id="noiseBar"></div></div>
+      </div>
+      <div class="meter">
+        <label>Suggested Sens.</label>
+        <div class="bar"><div id="suggestBar"></div></div>
+      </div>
+    </div>
+    <div class="readouts">
+      <div class="big">
+        <div><span id="rps">0.0</span> RPS</div>
+        <div><span id="rpm">0</span> RPM</div>
+      </div>
+      <div class="splits">
+        <div>Current split: <span id="currentSplit">–</span> ms</div>
+        <div>Shots: <span id="shotCount">0</span></div>
+        <div>Total time: <span id="totalTime">0</span> ms</div>
+        <div>Min/Median/Max: <span id="mmm">–</span> ms</div>
+        <div>Confidence (last): <span id="confidence">–</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="visuals">
+    <canvas id="scope" width="600" height="160" aria-label="Waveform oscilloscope"></canvas>
+    <canvas id="spectrum" width="600" height="160" aria-label="Frequency spectrum"></canvas>
+  </section>
+
+  <section class="controls">
+    <div class="row">
+      <button id="armBtn" class="primary">Start / Arm</button>
+      <button id="stopBtn">Stop</button>
+      <button id="resetBtn">Reset</button>
+      <button id="saveBtn">Save Session</button>
+    </div>
+
+    <div class="row wrap">
+      <label>Threshold ×
+        <input type="range" id="thresholdMul" min="1.1" max="8" step="0.1" value="2.5">
+        <output id="thresholdOut">2.5</output>
+      </label>
+
+      <label>Band-pass Low (Hz)
+        <input type="range" id="bpLow" min="200" max="4000" step="50" value="1000">
+        <output id="bpLowOut">1000</output>
+      </label>
+
+      <label>Band-pass High (Hz)
+        <input type="range" id="bpHigh" min="2000" max="12000" step="100" value="6000">
+        <output id="bpHighOut">6000</output>
+      </label>
+
+      <label>Refractory (ms)
+        <input type="range" id="refractory" min="10" max="120" step="5" value="45">
+        <output id="refractoryOut">45</output>
+      </label>
+
+      <label>Min Split (ms)
+        <input type="range" id="minSplit" min="20" max="200" step="5" value="40">
+        <output id="minSplitOut">40</output>
+      </label>
+
+      <label>Confidence Min
+        <input type="range" id="minConf" min="1.0" max="5.0" step="0.1" value="1.2">
+        <output id="minConfOut">1.2</output>
+      </label>
+    </div>
+
+    <details class="advanced">
+      <summary>Start tones & timing</summary>
+      <div class="row wrap">
+        <label>Delayed Start (s)
+          <input type="number" id="delaySec" min="0" max="10" step="0.5" value="3">
+        </label>
+        <label>Par Time (s)
+          <input type="number" id="parSec" min="0" max="120" step="0.1" value="0">
+        </label>
+        <label><input type="checkbox" id="agcToggle"> Mic AGC (if supported)</label>
+      </div>
+    </details>
+
+    <details class="simulator">
+      <summary>Testing mode (built-in simulator)</summary>
+      <div class="row wrap">
+        <label>Simulator RPS
+          <input type="range" id="simRps" min="1" max="35" step="1" value="15">
+          <output id="simRpsOut">15</output>
+        </label>
+        <button id="simStart">Start Simulator</button>
+        <button id="simStop">Stop Simulator</button>
+      </div>
+    </details>
+
+    <div class="row wrap">
+      <button id="exportCsv">Export CSV</button>
+      <button id="copyCsv">Copy CSV</button>
+      <button id="presetPistol">Preset: Pistol</button>
+      <button id="presetRifle">Preset: Rifle</button>
+      <button id="presetHPA">Preset: HPA</button>
+      <button id="calibrate">Calibration Wizard</button>
+    </div>
+  </section>
+
+  <section class="list">
+    <h2>Splits</h2>
+    <div id="splitList" class="chips"></div>
+  </section>
+</main>
+
+<button id="fab" class="fab primary">Start</button>
+
+<div id="toast" class="toast" role="alert" aria-live="assertive"></div>
+
+<!-- Help / README modal -->
+<dialog id="helpModal">
+  <form method="dialog">
+    <h2>Help & Quick Setup</h2>
+    <p><strong>How to hold:</strong> Keep the phone 20–40 cm from the muzzle, avoid wind drafts. Point mic toward the action port if possible.</p>
+    <p><strong>Tune detection:</strong> Set band-pass around 1–6 kHz, raise/lower threshold × until shots spike above the noise floor. Use the oscilloscope & spectrum to verify.</p>
+    <ul>
+      <li><em>Threshold ×</em>: trigger when signal energy &gt; noise floor × this value.</li>
+      <li><em>Refractory</em>: prevents double counts from echoes (30–60 ms typical).</li>
+      <li><em>Min Split</em>: ignores unrealistically fast splits.</li>
+      <li><em>Confidence</em>: ratio of peak to threshold; filter out low-confidence hits.</li>
+    </ul>
+    <p><strong>Start tones:</strong> Optional 3 s delayed beep and par-time beep. Detection uses <code>performance.now()</code> on the actual audio callback time to avoid UI latency.</p>
+    <p><strong>PWA:</strong> Install to home screen for offline use. (Service Worker requires HTTPS or localhost.)</p>
+    <p><strong>Privacy:</strong> Audio stays on-device; no network calls.</p>
+    <div class="row right">
+      <button value="cancel">Close</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+<script>
+  // Service worker (guard for file://)
+  if (location.protocol.startsWith('http')) {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./service-worker.js').catch(()=>{});
+    }
+  }
+</script>
+</body>
+</html>
